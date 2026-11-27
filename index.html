@@ -111,7 +111,7 @@ function saveDb(){localStorage.setItem(STORE,JSON.stringify(db));renderSaved();$
 // Mantém o arquivo CSV original no IndexedDB, separado dos dados da aplicação.
 const CSV_DB_NAME='pesquisa_precos_arquivos_v1', CSV_STORE='ultimo_csv';
 function openCsvDb(){return new Promise((resolve,reject)=>{if(!('indexedDB' in window)){reject(new Error('IndexedDB não está disponível neste navegador.'));return}const req=indexedDB.open(CSV_DB_NAME,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(CSV_STORE))req.result.createObjectStore(CSV_STORE,{keyPath:'id'})};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('Não foi possível abrir o armazenamento do CSV.'))})}
-async function saveLastCsv(name,content){const database=await openCsvDb();try{await new Promise((resolve,reject)=>{const tx=database.transaction(CSV_STORE,'readwrite');tx.objectStore(CSV_STORE).put({id:'last',name,content,importedAt:new Date().toISOString()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Falha ao armazenar CSV.'));tx.onabort=()=>reject(tx.error||new Error('Armazenamento do CSV cancelado.'))})}finally{database.close()}renderLastCsvInfo({name,importedAt:new Date().toISOString()})}
+async function saveLastCsv(name,content){const database=await openCsvDb();const importedAt=new Date().toISOString();try{await new Promise((resolve,reject)=>{const tx=database.transaction(CSV_STORE,'readwrite');tx.objectStore(CSV_STORE).put({id:'last',name,content,catalogHash:localStorage.getItem(CATALOG_HASH_KEY)||'',importedAt});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Falha ao armazenar CSV.'));tx.onabort=()=>reject(tx.error||new Error('Armazenamento do CSV cancelado.'))})}finally{database.close()}renderLastCsvInfo({name,importedAt})}
 async function loadLastCsv(){const database=await openCsvDb();try{return await new Promise((resolve,reject)=>{const tx=database.transaction(CSV_STORE,'readonly'),req=tx.objectStore(CSV_STORE).get('last');req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error||new Error('Não foi possível recuperar o CSV.'))})}finally{database.close()}}
 function renderLastCsvInfo(file){const el=$('lastCsvInfo');if(!file){el.textContent='O último relatório CSV será armazenado neste navegador após a importação.';return}const dt=file.importedAt?new Date(file.importedAt).toLocaleString('pt-BR'):'data não disponível';el.textContent=`Último relatório armazenado: ${file.name} · importado em ${dt}. O arquivo será mantido neste navegador até a próxima importação.`}
 function norm(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()}
@@ -498,8 +498,8 @@ async function loadRepositorySalesCsv(){
   if(!response.ok)throw Error('HTTP '+response.status);
   const content=await response.text();
   const previous=await loadLastCsv().catch(()=>null);
-  if(previous?.content===content){
-   setStatus('importStatus',`CSV do repositório verificado: ${fileName}. A lista já está atualizada.`, 'ok');
+  if(previous?.content===content&&previous?.catalogHash===(localStorage.getItem(CATALOG_HASH_KEY)||'')){
+   setStatus('importStatus',`CSV e cadastro do repositório verificados: ${fileName}. A lista já está atualizada.`, 'ok');
    return;
   }
   if(!db.masterCatalog?.length){
