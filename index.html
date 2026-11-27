@@ -501,11 +501,43 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 $('exportBackup').addEventListener('click',()=>download(`backup_pesquisa_precos_${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(db,null,2),'application/json'));
 $('importBackupBtn').addEventListener('click',()=>$('backupFile').click());
 $('backupFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(!x.lists||!x.collections)throw Error('Formato de backup inválido.');db=x;products=db.activeList&&db.lists[db.activeList]?db.lists[db.activeList].products:[];saveDb();setStatus('importStatus','Backup restaurado.','ok');renderSaved()}catch(err){setStatus('importStatus','Falha ao restaurar backup: '+err.message,'err')}});
+async function loadRepositorySalesCsv(){
+ const fileName='ConnectPlug - Sistema.CSV';
+ if(location.protocol==='file:'){
+  setStatus('importStatus','Para atualizar automaticamente pelo CSV do repositório, abra a página por um endereço http/https. Ao abrir como arquivo local, o navegador bloqueia a leitura automática de arquivos vizinhos. Você ainda pode selecionar o CSV manualmente.');
+  return;
+ }
+ try{
+  const response=await fetch(new URL(encodeURIComponent(fileName),location.href),{cache:'no-store'});
+  if(!response.ok)throw Error('HTTP '+response.status);
+  const content=await response.text();
+  const previous=await loadLastCsv().catch(()=>null);
+  if(previous?.content===content){
+   setStatus('importStatus',`CSV do repositório verificado: ${fileName}. A lista já está atualizada.`, 'ok');
+   return;
+  }
+  if(!db.masterCatalog?.length){
+   setStatus('importStatus',`CSV do repositório encontrado, mas importe primeiro o cadastro JSON do ConnectPlug.`, 'err');
+   return;
+  }
+  const collectedCount=activeListCollectedRecords();
+  let clearPreviousPrices=false;
+  if(collectedCount>0){
+   const ok=confirm(`O CSV do repositório foi atualizado. Existem ${collectedCount} preço(s) coletado(s) na lista atual. Ao atualizar a lista, esses preços serão excluídos. As pesquisas de semanas anteriores serão preservadas.\n\nDeseja continuar?`);
+   if(!ok){setStatus('importStatus','Atualização automática cancelada. Os preços coletados foram preservados.');return}
+   clearPreviousPrices=true;
+  }
+  if(importSales(content,clearPreviousPrices))await saveLastCsv(fileName,content);
+ }catch(err){
+  setStatus('importStatus',`Não foi possível carregar ${fileName} ao lado da página. Confira o nome do arquivo e a publicação no mesmo diretório. Você ainda pode selecionar um CSV manualmente. Detalhe: ${err.message||err}`,'err');
+ }
+}
 window.addEventListener('load',()=>{
  if(db.masterCatalog?.length){$('masterCount').textContent=db.masterCatalog.length;$('masterIssues').textContent=db.masterCatalog.filter(p=>!p.ean||!p.name||p.own===null).length;setStatus('masterStatus',`Cadastro recuperado: ${db.masterCatalog.length} produtos.`,'ok')} if(db.activeList&&db.lists[db.activeList]){products=db.lists[db.activeList].products;$('salesCount').textContent=products.length;$('importPreview').classList.remove('hidden');renderSalesImportList();setStatus('importStatus',`Lista recuperada: ${products.length} produtos.`,'ok')}
  renderSaved();refreshCompare();
  loadLastCsv().then(file=>renderLastCsvInfo(file)).catch(()=>{ $('lastCsvInfo').textContent='Não foi possível acessar o armazenamento persistente do CSV neste navegador.'; });
  if(!$('catalogListCard').classList.contains('hidden'))renderCatalogList();
+ loadRepositorySalesCsv();
  checkCentralCatalog();
 });
 })();
