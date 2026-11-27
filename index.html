@@ -203,41 +203,27 @@ async function sha256(text){
  }catch(e){return String(text.length)+':'+text.slice(0,100)+':'+text.slice(-100)}
 }
 async function checkCentralCatalog(){
- const status=$('syncStatus');
  try{
   if(location.protocol==='file:'){
-   setStatus('syncStatus','Para sincronizar entre celulares, publique index.html e produtos.json no GitHub Pages e abra pelo endereço https://.','');
+   setStatus('syncStatus','Para atualizar automaticamente, publique index.html e produtos.json no GitHub Pages e abra pelo endereço https://.','');
    return;
   }
-  setStatus('syncStatus','Verificando se existe uma versão nova do cadastro central...');
+  setStatus('syncStatus','Atualizando cadastro de produtos do repositório...');
   const response=await fetch(CENTRAL_CATALOG_URL+'?v='+Date.now(),{cache:'no-store'});
   if(!response.ok)throw Error('HTTP '+response.status);
   const text=await response.text();
   const catalog=parseMasterJson(text);
   const hash=await sha256(text);
   const oldHash=localStorage.getItem(CATALOG_HASH_KEY);
-  const currentCount=(db.masterCatalog||[]).length;
-  if(!currentCount){
-   if(confirm(`Cadastro central encontrado com ${catalog.length} produtos. Deseja carregá-lo neste celular?`)){
-    importMaster(text);
-    localStorage.setItem(CATALOG_HASH_KEY,hash);
-    setStatus('syncStatus',`Cadastro central carregado: ${catalog.length} produtos.`, 'ok');
-   }else setStatus('syncStatus','Cadastro central disponível, mas ainda não foi carregado neste celular.');
-   return;
-  }
-  if(oldHash===hash){
-   setStatus('syncStatus',`Cadastro sincronizado. ${catalog.length} produtos; nenhuma atualização disponível.`,'ok');
-   return;
-  }
-  if(confirm(`Foi encontrada uma versão diferente do cadastro central (${catalog.length} produtos). Deseja atualizar o cadastro deste celular? As pesquisas e os preços coletados serão preservados.`)){
+  if(oldHash!==hash||!(db.masterCatalog||[]).length){
    importMaster(text);
    localStorage.setItem(CATALOG_HASH_KEY,hash);
-   setStatus('syncStatus',`Cadastro atualizado pelo GitHub: ${catalog.length} produtos. Pesquisas locais preservadas.`,'ok');
+   setStatus('syncStatus',`Cadastro atualizado do repositório: ${catalog.length} produtos. Pesquisas e preços salvos foram preservados.`,'ok');
   }else{
-   setStatus('syncStatus','Existe uma atualização do cadastro central. Você poderá atualizar ao abrir o aplicativo novamente.');
+   setStatus('syncStatus',`Cadastro atualizado. ${catalog.length} produtos no repositório; nenhuma alteração desde a última consulta.`,'ok');
   }
  }catch(e){
-  setStatus('syncStatus','Não foi possível consultar o cadastro central. Verifique a publicação do arquivo produtos.json e a conexão. Detalhe: '+(e.message||e),'err');
+  setStatus('syncStatus','Não foi possível atualizar o cadastro do repositório. O cadastro já salvo neste navegador será mantido. Detalhe: '+(e.message||e),'err');
  }
 }
 
@@ -537,8 +523,7 @@ window.addEventListener('load',()=>{
  renderSaved();refreshCompare();
  loadLastCsv().then(file=>renderLastCsvInfo(file)).catch(()=>{ $('lastCsvInfo').textContent='Não foi possível acessar o armazenamento persistente do CSV neste navegador.'; });
  if(!$('catalogListCard').classList.contains('hidden'))renderCatalogList();
- loadRepositorySalesCsv();
- checkCentralCatalog();
+ checkCentralCatalog().then(()=>loadRepositorySalesCsv());
 });
 })();
 </script>
