@@ -45,6 +45,7 @@ button{border:0;border-radius:10px;min-height:46px;padding:11px 14px;font-weight
 <button id="importMasterBtn" style="margin-top:8px;width:100%">Importar cadastro JSON</button>
 <div id="masterStatus" class="status">Nenhum cadastro JSON importado.</div>
  <div id="syncStatus" class="status">Verificando cadastro central...</div>
+<button id="syncRepositoryBtn" class="secondary" type="button" style="margin-top:8px;width:100%">Atualizar cadastro e relatório agora</button>
 <div class="stats"><div class="stat"><b id="masterCount">0</b><span>Produtos no cadastro</span></div><div class="stat"><b id="masterIssues">0</b><span>Sem EAN ou dados</span></div><div class="stat"><b id="salesCount">0</b><span>Produtos Vendidos no Período</span></div></div>
 <div class="row" style="margin-top:10px"><button id="exportMasterXls" class="secondary" type="button">Exportar todos os produtos para Excel (.xls)</button><button id="toggleCatalogList" class="secondary" type="button">Visualizar cadastro completo</button></div>
 <div id="catalogListCard" class="hidden" style="margin-top:14px">
@@ -487,7 +488,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 $('exportBackup').addEventListener('click',()=>download(`backup_pesquisa_precos_${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(db,null,2),'application/json'));
 $('importBackupBtn').addEventListener('click',()=>$('backupFile').click());
 $('backupFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(!x.lists||!x.collections)throw Error('Formato de backup inválido.');db=x;products=db.activeList&&db.lists[db.activeList]?db.lists[db.activeList].products:[];saveDb();setStatus('importStatus','Backup restaurado.','ok');renderSaved()}catch(err){setStatus('importStatus','Falha ao restaurar backup: '+err.message,'err')}});
-async function loadRepositorySalesCsv(){
+async function loadRepositorySalesCsv(force=false){
  const fileName='ConnectPlug - Sistema.csv';
  if(location.protocol==='file:'){
   setStatus('importStatus','Para atualizar automaticamente pelo CSV do repositório, abra a página por um endereço http/https. Ao abrir como arquivo local, o navegador bloqueia a leitura automática de arquivos vizinhos. Você ainda pode selecionar o CSV manualmente.');
@@ -498,7 +499,7 @@ async function loadRepositorySalesCsv(){
   if(!response.ok)throw Error('HTTP '+response.status);
   const content=await response.text();
   const previous=await loadLastCsv().catch(()=>null);
-  if(previous?.content===content&&previous?.catalogHash===(localStorage.getItem(CATALOG_HASH_KEY)||'')){
+  if(!force&&previous?.content===content&&previous?.catalogHash===(localStorage.getItem(CATALOG_HASH_KEY)||'')){
    setStatus('importStatus',`CSV e cadastro do repositório verificados: ${fileName}. A lista já está atualizada.`, 'ok');
    return;
   }
@@ -518,7 +519,15 @@ async function loadRepositorySalesCsv(){
   setStatus('importStatus',`Não foi possível carregar ${fileName} ao lado da página. Confira o nome do arquivo e a publicação no mesmo diretório. Você ainda pode selecionar um CSV manualmente. Detalhe: ${err.message||err}`,'err');
  }
 }
-window.addEventListener('load',()=>{
+$('syncRepositoryBtn').addEventListener('click',async()=>{
+ const button=$('syncRepositoryBtn');button.disabled=true;button.textContent='Atualizando arquivos do repositório...';
+ try{
+  await checkCentralCatalog();
+  await loadRepositorySalesCsv(true);
+ }finally{
+  button.disabled=false;button.textContent='Atualizar cadastro e relatório agora';
+ }
+});window.addEventListener('load',()=>{
  if(db.masterCatalog?.length){$('masterCount').textContent=db.masterCatalog.length;$('masterIssues').textContent=db.masterCatalog.filter(p=>!p.ean||!p.name||p.own===null).length;setStatus('masterStatus',`Cadastro recuperado: ${db.masterCatalog.length} produtos.`,'ok')} if(db.activeList&&db.lists[db.activeList]){products=db.lists[db.activeList].products;$('salesCount').textContent=products.length;$('importPreview').classList.remove('hidden');renderSalesImportList();setStatus('importStatus',`Lista recuperada: ${products.length} produtos.`,'ok')}
  renderSaved();refreshCompare();
  loadLastCsv().then(file=>renderLastCsvInfo(file)).catch(()=>{ $('lastCsvInfo').textContent='Não foi possível acessar o armazenamento persistente do CSV neste navegador.'; });
